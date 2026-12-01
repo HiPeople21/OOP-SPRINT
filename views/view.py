@@ -1,4 +1,6 @@
 import sys
+from PyQt6.QtCore import Qt, QSize, QRect, QPoint, QMargins, QTimer, QEvent 
+from PyQt6.QtGui import QFont, QIcon, QPixmap, QPalette, QColor
 from PyQt6.QtWidgets import (QApplication,              
     QWidget,
     QLabel,
@@ -10,19 +12,42 @@ from PyQt6.QtWidgets import (QApplication,
     QTableWidget,
     QTableWidgetItem)
 
+roles = ["Admin", "City Director", "Manager", "Customer"]
+
 class AdminView(QWidget):
 
     def __init__(self):
         super().__init__()
 
-        self.setWindowTitle("Admin Management")
         self.resize(500, 400)
+        self.password_visibile = False
 
-        # Create widgets
-        self.role_input = QComboBox()
-        self.role_input.addItems([
-            "Admin", "City Director", "Manager", "Customer"
-        ])
+        self.login_screen()
+
+    def toggle_password_visibility(self):
+        if self.password_visibile:
+            self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
+            self.password_visible_button.setText("view password")
+            self.password_visibile = False
+        else:
+            self.password_input.setEchoMode(QLineEdit.EchoMode.Normal)
+            self.password_visible_button.setText("hide password")
+            self.password_visibile = True
+
+    def login_screen(self):
+
+        self.setWindowTitle("Log-in or Sign-up")
+
+        self.name_input = QLineEdit()
+
+        self.password_input = QLineEdit()
+        self.name_input.setPlaceholderText("Enter your full name:  ")
+        
+        self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password_input.setPlaceholderText("Enter your password:  ")
+
+        self.password_visible_button = QPushButton("view password")
+        self.password_visible_button.clicked.connect(self.toggle_password_visibility)
 
         self.status_input = QCheckBox(
             "Active users only"
@@ -37,13 +62,18 @@ class AdminView(QWidget):
         # Create layout
         layout = QVBoxLayout()
 
-        layout.addWidget(QLabel("Role"))
-        layout.addWidget(self.role_input)
+        layout.addWidget(QLabel("Full Name"))
+        layout.addWidget(self.name_input)
 
-        layout.addWidget(self.status_input)
-        layout.addWidget(self.filter_button)
-        layout.addWidget(self.table)
-        layout.addWidget(self.label)
+        layout.addWidget(QLabel("Password"))
+        layout.addWidget(self.password_input)
+        self.password_input.setFixedWidth(360)
+
+        layout.addWidget(self.password_visible_button)
+        self.password_visible_button.setFixedWidth(110)
+        layout.setAlignment(self.password_visible_button, Qt.AlignmentFlag.AlignRight)
+
+
 
         self.setLayout(layout)
 
