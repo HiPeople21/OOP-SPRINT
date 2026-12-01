@@ -1,69 +1,111 @@
-from models.utils import get_conn
+import pandas as pd
+
+from models.utils import load_table, save_table
+
+INVOICE_COLUMNS = [
+    "transaction_id",
+    "card_id",
+    "amount",
+    "amount_paid",
+    "transaction_type",
+    "fraud_flag",
+]
+
+
+def _invoices() -> pd.DataFrame:
+    return load_table("invoices", INVOICE_COLUMNS)
+
+
+def _matching(value: object, column: pd.Series) -> pd.Series:
+    return column.astype(str).eq(str(value))
+
+
 def get_invoice(
-        transaction_id: str,
-        card_id: str,
-        amount: float,
-        amount_paid: float,
-        transaction_type: str,
-        fraud_flag: bool):
-    # transaction id cannot change
-    conn = get_conn()
-    invoice = pd.read_sql("SELECT * FROM invoices WHERE transaction_id = %s", conn, params=(transaction_id,))
-    return invoice.iloc[0] if not invoice.empty else None
+    transaction_id: str,
+    card_id: str = None,
+    amount: float = None,
+    amount_paid: float = None,
+    transaction_type: str = None,
+    fraud_flag: bool = None,
+):
+    invoices = _invoices()
+    matches = invoices.loc[_matching(transaction_id, invoices["transaction_id"])]
+    return matches.iloc[0] if not matches.empty else None
+
+
+def get_all_invoices():
+    return _invoices()
 
 
 def get_invoices(card_id: str):
-    conn = get_conn()
-    invoices = pd.read_sql("SELECT * FROM invoices WHERE card_id = %s", conn, params=(card_id,))
-    return invoices if not invoices.empty else None
+    return get_invoice_by_card(card_id)
+
 
 def setup_invoice(
-        transaction_id: str,
-        card_id: str,
-        amount: float,
-        amount_paid: float,
-        transaction_type: str,
-        fraud_flag: bool):
-    conn = get_conn()
-    cursor = conn.cursor()
-    cursor.execute("INSERT INTO invoices (transaction_id, card_id, amount, amount_paid, transaction_type, fraud_flag) VALUES (%s, %s, %s, %s, %s, %s)",
-                   (transaction_id, card_id, amount, amount_paid, transaction_type, fraud_flag))
-    conn.commit()
-    return get_invoice(transaction_id, card_id, amount, amount_paid, transaction_type, fraud_flag)
+    transaction_id: str,
+    card_id: str,
+    amount: float,
+    amount_paid: float,
+    transaction_type: str,
+    fraud_flag: bool,
+):
+    invoices = _invoices()
+    if bool(_matching(transaction_id, invoices["transaction_id"]).any()):
+        raise ValueError(f"Invoice with transaction id {transaction_id} already exists.")
+    row = pd.DataFrame([{
+        "transaction_id": transaction_id,
+        "card_id": card_id,
+        "amount": amount,
+        "amount_paid": amount_paid,
+        "transaction_type": transaction_type,
+        "fraud_flag": fraud_flag,
+    }], columns=INVOICE_COLUMNS)
+    save_table(pd.concat([invoices, row], ignore_index=True), "invoices")
+    return get_invoice(transaction_id)
+
 
 def update_invoice(
-        transaction_id: str,
-        card_id: str,
-        amount: float,
-        amount_paid: float,
-        transaction_type: str,
-        fraud_flag: bool):
-    conn = get_conn()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE invoices SET card_id = %s, amount = %s, amount_paid = %s, transaction_type = %s, fraud_flag = %s WHERE transaction_id = %s",
-                   (card_id, amount, amount_paid, transaction_type, fraud_flag, transaction_id))
-    conn.commit()
-    return get_invoice(transaction_id, card_id, amount, amount_paid, transaction_type, fraud_flag)
+    transaction_id: str,
+    card_id: str,
+    amount: float,
+    amount_paid: float,
+    transaction_type: str,
+    fraud_flag: bool,
+):
+    invoices = _invoices()
+    mask = _matching(transaction_id, invoices["transaction_id"])
+    invoices.loc[mask, ["card_id", "amount", "amount_paid", "transaction_type", "fraud_flag"]] = [
+        card_id,
+        amount,
+        amount_paid,
+        transaction_type,
+        fraud_flag,
+    ]
+    save_table(invoices, "invoices")
+    return get_invoice(transaction_id)
+
 
 def delete_invoice(transaction_id: str):
-    conn = get_conn()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM invoices WHERE transaction_id = %s", (transaction_id,))
-    conn.commit()
+    invoices = _invoices()
+    invoices = invoices.loc[~_matching(transaction_id, invoices["transaction_id"])]
+    save_table(invoices, "invoices")
     return True
 
+
 def get_invoice_by_card(card_id: str):
-    conn = get_conn()
-    invoices = pd.read_sql("SELECT * FROM invoices WHERE card_id = %s", conn, params=(card_id,))
-    return invoices if not invoices.empty else None
+    invoices = _invoices()
+    matches = invoices.loc[_matching(card_id, invoices["card_id"])]
+    return matches if not matches.empty else None
+
 
 def get_invoice_by_type(transaction_type: str):
-    conn = get_conn()
-    invoices = pd.read_sql("SELECT * FROM invoices WHERE transaction_type = %s", conn, params=(transaction_type,))
-    return invoices if not invoices.empty else None
+    invoices = _invoices()
+    matches = invoices.loc[invoices["transaction_type"].eq(transaction_type)]
+    return matches if not matches.empty else None
+
 
 def get_invoice_by_card_and_type(card_id: str, transaction_type: str):
-    conn = get_conn()
-    invoices = pd.read_sql("SELECT * FROM invoices WHERE card_id = %s AND transaction_type = %s", conn, params=(card_id, transaction_type))
-    return invoices if not invoices.empty else None
-
+    invoices = _invoices()
+    mask = _matching(card_id, invoices["card_id"]) & invoices["transaction_type"].eq(transaction_type)
+    matches = invoices.loc[mask]
+    return matches if not matches.empty else None
