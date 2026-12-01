@@ -1,5 +1,22 @@
 
+import math
 import pandas as pd
+
+from models.invoice import (
+    get_invoice,
+    get_all_invoices,
+    get_invoice_by_card,
+    get_invoice_by_type,
+    get_invoice_by_card_and_type,
+    setup_invoice,
+    update_invoice,
+    delete_invoice
+)
+
+from models.card import (
+    get_card,
+    get_all_cards
+)
 
 
 class TransactionController:
@@ -11,7 +28,7 @@ class TransactionController:
         "Deposit"
     ]
 
-    DISPLAY_COLUMNS = [
+    VIEW_COLUMNS = [
         "Card Number",
         "Transaction ID",
         "Amount",
@@ -20,116 +37,68 @@ class TransactionController:
         "Fraud Flag"
     ]
 
-    # Map View column names to possible Model column names
-    COLUMN_ALIASES = {
-        "Card Number": ["card_number", "card_id"],
-        "Transaction ID": ["transaction_id"],
-        "Amount": ["amount"],
-        "Amount Paid": ["amount_paid"],
-        "Transaction Type": ["transaction_type"],
-        "Fraud Flag": ["fraud_flag"]
-    }
 
-    def __init__(self):
-        pass
+    def get_all_transactions(self):
 
-    # =====================================
-    # 1. Prepare transaction data
-    # =====================================
+        invoices = get_all_invoices()
 
-    def prepare_transactions(self, df):
+        return self._format_transactions(invoices)
 
-        if not isinstance(df, pd.DataFrame):
-            raise TypeError("Transactions must be a pandas DataFrame")
 
-        result = df.copy()
+    def _format_transactions(self, invoices):
 
-        # Find the actual column names in the Model DataFrame
-        rename_columns = {}
+        if invoices is None or invoices.empty:
+            return pd.DataFrame(columns=self.VIEW_COLUMNS)
 
-        for display_name, aliases in self.COLUMN_ALIASES.items():
+        result = invoices.copy()
 
-            if display_name in result.columns:
-                continue
+        result = result.rename(columns={
+            "card_id": "Card Number",
+            "transaction_id": "Transaction ID",
+            "amount": "Amount",
+            "amount_paid": "Amount Paid",
+            "transaction_type": "Transaction Type",
+            "fraud_flag": "Fraud Flag"
+        })
 
-            for alias in aliases:
+        return result[self.VIEW_COLUMNS].reset_index(drop=True)
 
-                if alias in result.columns:
-                    rename_columns[alias] = display_name
-                    break
 
-        result = result.rename(columns=rename_columns)
-
-        missing_columns = [
-            col for col in self.DISPLAY_COLUMNS
-            if col not in result.columns
-        ]
-
-        if missing_columns:
-            raise ValueError(
-                f"Missing transaction columns: {missing_columns}"
-            )
-
-        return result[self.DISPLAY_COLUMNS].copy()
-
-    # =====================================
-    # 2. Get all transactions
-    # =====================================
-
-    def get_all_transactions(self, df):
-
-        return self.prepare_transactions(df)
-
-    # =====================================
-    # 3. Search by Transaction ID
-    # =====================================
-
-    def get_transaction_by_id(self, df, transaction_id):
+    def get_transaction_by_id(self, transaction_id):
 
         if transaction_id is None or not str(transaction_id).strip():
-            return pd.DataFrame(columns=self.DISPLAY_COLUMNS)
+            return None, "Please enter a Transaction ID"
 
-        transactions = self.prepare_transactions(df)
+        transaction = get_invoice(str(transaction_id).strip())
 
-        result = transactions[
-            transactions["Transaction ID"].astype(str)
-            == str(transaction_id).strip()
-        ]
+        if transaction is None:
+            return None, "Transaction not found"
 
-        return result.reset_index(drop=True)
+        return transaction, "Transaction found"
 
-    # =====================================
-    # 4. Search by Card Number
-    # =====================================
 
-    def get_transactions_by_card(self, df, card_number):
+    def get_transactions_by_card(self, card_id):
 
-        if card_number is None or not str(card_number).strip():
-            return pd.DataFrame(columns=self.DISPLAY_COLUMNS)
+        if card_id is None or not str(card_id).strip():
+            return pd.DataFrame(columns=self.VIEW_COLUMNS)
 
-        transactions = self.prepare_transactions(df)
+        invoices = get_invoice_by_card(str(card_id).strip())
 
-        result = transactions[
-            transactions["Card Number"].astype(str)
-            == str(card_number).strip()
-        ]
+        if invoices is None:
+            return pd.DataFrame(columns=self.VIEW_COLUMNS)
 
-        return result.reset_index(drop=True)
+        return self._format_transactions(invoices)
 
-    # =====================================
-    # 5. Search transactions
-    # =====================================
 
-    def search_transactions(self, df, keyword):
+    def search_transactions(self, keyword):
 
-        transactions = self.prepare_transactions(df)
+        transactions = self.get_all_transactions()
 
         if keyword is None or not str(keyword).strip():
             return transactions
 
         keyword = str(keyword).strip().lower()
 
-        # Search across all displayed columns
         mask = transactions.astype(str).apply(
             lambda column: column.str.lower().str.contains(
                 keyword,
@@ -140,104 +109,76 @@ class TransactionController:
 
         return transactions[mask].reset_index(drop=True)
 
-    # =====================================
-    # 6. Filter by transaction type
-    # =====================================
 
-    def filter_by_type(self, df, transaction_type):
+    def filter_by_type(self, transaction_type):
 
-        transactions = self.prepare_transactions(df)
-
-        if transaction_type is None or transaction_type == "All":
-            return transactions
+        if transaction_type == "All" or transaction_type is None:
+            return self.get_all_transactions()
 
         if transaction_type not in self.TRANSACTION_TYPES:
             raise ValueError("Invalid transaction type")
 
-        result = transactions[
-            transactions["Transaction Type"].astype(str).str.lower()
-            == transaction_type.lower()
-        ]
+        invoices = get_invoice_by_type(transaction_type)
 
-        return result.reset_index(drop=True)
+        if invoices is None:
+            return pd.DataFrame(columns=self.VIEW_COLUMNS)
 
-    # =====================================
-    # 7. Filter by fraud flag
-    # =====================================
+        return self._format_transactions(invoices)
 
-    def filter_by_fraud(self, df, fraud_flag):
-
-        transactions = self.prepare_transactions(df)
-
-        if fraud_flag is None:
-            return transactions
-
-        result = transactions[
-            transactions["Fraud Flag"].astype(str).str.lower()
-            == str(fraud_flag).lower()
-        ]
-
-        return result.reset_index(drop=True)
-
-    # =====================================
-    # 8. Combined search and filtering
-    # =====================================
 
     def filter_transactions(
         self,
-        df,
         keyword=None,
-        transaction_type="All",
-        fraud_flag=None
+        transaction_type="All"
     ):
 
-        transactions = self.prepare_transactions(df)
+        transactions = self.get_all_transactions()
 
         if keyword is not None and str(keyword).strip():
 
-            transactions = self.search_transactions(
-                transactions,
-                keyword
-            )
+            keyword = str(keyword).strip().lower()
+
+            mask = transactions.astype(str).apply(
+                lambda column: column.str.lower().str.contains(
+                    keyword,
+                    regex=False,
+                    na=False
+                )
+            ).any(axis=1)
+
+            transactions = transactions[mask]
 
         if transaction_type != "All":
 
-            transactions = self.filter_by_type(
-                transactions,
-                transaction_type
-            )
+            if transaction_type not in self.TRANSACTION_TYPES:
+                raise ValueError("Invalid transaction type")
 
-        if fraud_flag is not None:
-
-            transactions = self.filter_by_fraud(
-                transactions,
-                fraud_flag
-            )
+            transactions = transactions[
+                transactions["Transaction Type"] == transaction_type
+            ]
 
         return transactions.reset_index(drop=True)
 
-    # =====================================
-    # 9. Sort transactions
-    # =====================================
 
     def sort_transactions(
         self,
-        df,
         sort_by="Transaction ID",
         ascending=True
     ):
 
-        transactions = self.prepare_transactions(df)
+        transactions = self.get_all_transactions()
 
-        allowed_columns = self.DISPLAY_COLUMNS
-
-        if sort_by not in allowed_columns:
+        if sort_by not in self.VIEW_COLUMNS:
             raise ValueError("Invalid sorting column")
 
         result = transactions.copy()
 
-        # Convert numeric columns for correct numerical sorting
-        if sort_by in ["Amount", "Amount Paid", "Transaction ID"]:
+        if sort_by in [
+            "Transaction ID",
+            "Amount",
+            "Amount Paid"
+        ]:
+
             result[sort_by] = pd.to_numeric(
                 result[sort_by],
                 errors="coerce"
@@ -251,44 +192,192 @@ class TransactionController:
 
         return result.reset_index(drop=True)
 
-    # =====================================
-    # 10. Validate transaction data
-    # =====================================
+    def validate_transaction(
+        self,
+        card_id,
+        amount,
+        amount_paid,
+        transaction_type,
+        fraud_flag
+    ):
 
-    def validate_transaction(self, transaction):
+        if card_id is None or not str(card_id).strip():
+            return False, "Card Number is required"
 
-        required_fields = [
-            "Card Number",
-            "Amount",
-            "Amount Paid",
-            "Transaction Type",
-            "Fraud Flag"
-        ]
 
-        for field in required_fields:
+        card = get_card(str(card_id).strip())
 
-            if field not in transaction:
-                return False, f"Missing field: {field}"
+        if card is None:
+            return False, "Card does not exist"
 
-        if not str(transaction["Card Number"]).strip():
-            return False, "Card Number cannot be empty"
 
         try:
-            amount = float(transaction["Amount"])
-            amount_paid = float(transaction["Amount Paid"])
+            amount = float(amount)
+            amount_paid = float(amount_paid)
 
         except (ValueError, TypeError):
-            return False, "Amount and Amount Paid must be numbers"
+            return False, "Amount must be numeric"
+
+        if not math.isfinite(amount) or not math.isfinite(amount_paid):
+            return False, "Amount must be finite"
 
         if amount < 0 or amount_paid < 0:
-            return False, "Amounts cannot be negative"
+            return False, "Amount cannot be negative"
 
-        if transaction["Transaction Type"] not in self.TRANSACTION_TYPES:
+
+        if transaction_type not in self.TRANSACTION_TYPES:
             return False, "Invalid transaction type"
 
-        fraud_flag = str(transaction["Fraud Flag"]).lower()
 
-        if fraud_flag not in ["true", "false", "1", "0"]:
+        if not isinstance(fraud_flag, bool):
             return False, "Fraud Flag must be True or False"
 
-        return True, "Transaction data is valid"
+        return True, "Transaction is valid"
+
+
+    def create_transaction(
+        self,
+        transaction_id,
+        card_id,
+        amount,
+        amount_paid,
+        transaction_type,
+        fraud_flag
+    ):
+
+        if transaction_id is None or not str(transaction_id).strip():
+            return False, "Transaction ID is required", None
+
+        valid, message = self.validate_transaction(
+            card_id,
+            amount,
+            amount_paid,
+            transaction_type,
+            fraud_flag
+        )
+
+        if not valid:
+            return False, message, None
+
+        try:
+
+            transaction = setup_invoice(
+                transaction_id=str(transaction_id).strip(),
+                card_id=str(card_id).strip(),
+                amount=float(amount),
+                amount_paid=float(amount_paid),
+                transaction_type=transaction_type,
+                fraud_flag=fraud_flag
+            )
+
+            return True, "Transaction created successfully", transaction
+
+        except ValueError as error:
+
+            return False, str(error), None
+
+
+    def edit_transaction(
+        self,
+        transaction_id,
+        card_id,
+        amount,
+        amount_paid,
+        transaction_type,
+        fraud_flag
+    ):
+
+        existing = get_invoice(str(transaction_id))
+
+        if existing is None:
+            return False, "Transaction not found", None
+
+        valid, message = self.validate_transaction(
+            card_id,
+            amount,
+            amount_paid,
+            transaction_type,
+            fraud_flag
+        )
+
+        if not valid:
+            return False, message, None
+
+        try:
+
+            transaction = update_invoice(
+                transaction_id=str(transaction_id),
+                card_id=str(card_id),
+                amount=float(amount),
+                amount_paid=float(amount_paid),
+                transaction_type=transaction_type,
+                fraud_flag=fraud_flag
+            )
+
+            return True, "Transaction updated successfully", transaction
+
+        except ValueError as error:
+
+            return False, str(error), None
+
+    def remove_transaction(self, transaction_id):
+
+        existing = get_invoice(str(transaction_id))
+
+        if existing is None:
+            return False, "Transaction not found"
+
+        delete_invoice(str(transaction_id))
+
+        return True, "Transaction deleted successfully"
+
+    def connect_view(self, view):
+
+        view.search_requested.connect(
+            lambda key, keyword, filter_value:
+            self.handle_search(
+                view,
+                key,
+                keyword,
+                filter_value
+            )
+        )
+
+        view.page_requested.connect(
+            lambda key:
+            self.load_page(view, key)
+        )
+
+
+    def load_page(self, view, key):
+
+        if key != "transactions":
+            return
+
+        transactions = self.get_all_transactions()
+
+        view.set_rows(
+            "transactions",
+            transactions.values.tolist()
+        )
+
+    def handle_search(
+        self,
+        view,
+        key,
+        keyword,
+        filter_value
+    ):
+
+        if key != "transactions":
+            return
+
+        transactions = self.filter_transactions(
+            keyword=keyword,
+            transaction_type=filter_value
+        )
+
+        view.set_rows(
+            "transactions",
+            transactions.values.tolist()
+        )
