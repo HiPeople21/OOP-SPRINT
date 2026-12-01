@@ -8,13 +8,17 @@ from models.customer import Customer
 from models.customers import (
     load_customers,
     save_customers,
-    add_customer,
-    get_customer_by_username
+    add_customer
 )
+
+from models.utils import next_id
 
 
 class LoginController:
 
+    # =====================================
+    # 1. Password Hashing
+    # =====================================
 
     @staticmethod
     def hash_password(password):
@@ -30,13 +34,16 @@ class LoginController:
 
         return salt.hex() + "$" + hashed.hex()
 
-
+    # =====================================
+    # 2. Password Verification
+    # =====================================
 
     @staticmethod
     def verify_password(password, stored_password):
 
         try:
             salt_hex, hash_hex = stored_password.split("$")
+
             salt = bytes.fromhex(salt_hex)
 
             hashed = hashlib.pbkdf2_hmac(
@@ -51,74 +58,125 @@ class LoginController:
                 hash_hex
             )
 
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, AttributeError):
             return False
 
+    # =====================================
+    # 3. Generate User ID
+    # =====================================
 
-    def validate_username(self, name, surname):
+    @staticmethod
+    def generate_user_id(df):
 
-        username = name.strip() + surname.strip()
+        return next_id(df, "user_id")
 
+    # =====================================
+    # 4. Register
+    # =====================================
+
+    def register(
+        self,
+        name,
+        surname,
+        password,
+        city="",
+        email="",
+        phone=""
+    ):
+
+        # Validate input
+        if not isinstance(name, str) or not name.strip():
+            return False, "Please enter your first name", None
+
+        if not isinstance(surname, str) or not surname.strip():
+            return False, "Please enter your surname", None
+
+        if not isinstance(password, str) or len(password) < 8:
+            return False, "Password must contain at least 8 characters", None
+
+        # Load database
         df = load_customers()
 
-        existing = get_customer_by_username(
-            df,
-            username
-        )
+        # Generate User ID
+        user_id = self.generate_user_id(df)
 
-        return existing.empty
+        # Check User ID uniqueness
+        if df["user_id"].astype("string").eq(str(user_id)).any():
+            return False, "User ID already exists", None
 
-
-    def register(self, name, surname, password):
-
-        if not name.strip() or not surname.strip():
-            return False, "Name cannot be empty"
-
-        if len(password) < 8:
-            return False, "Password must contain at least 8 characters"
-        if not self.validate_username(name, surname):
-            return False, "Username already exists"
+        # Create Customer object
         customer = Customer(
             name=name.strip(),
             surname=surname.strip(),
-            password=password
+            password=password,
+            user_id=user_id,
+            city=city,
+            email=email,
+            phone=phone
         )
+
+        # Hash password
         hashed_password = self.hash_password(
             customer.password
         )
-        df = load_customers()
+
+        # Add customer to DataFrame
         updated_df = add_customer(
             df,
             name=customer.name,
             surname=customer.surname,
-            city="",
-            email="",
-            phone="",
-            password=hashed_password
+            city=customer.city,
+            email=customer.email,
+            phone=customer.phone,
+            password=hashed_password,
+            user_id=customer.user_id
         )
+
+        # Save database
         save_customers(updated_df)
 
-        return True, "Registration successful"
+        return True, "Registration successful", user_id
 
-    def login(self, username, password):
+    # =====================================
+    # 5. Login
+    # =====================================
 
+    def login(self, user_id, password):
+
+        # Validate input
+        if not str(user_id).strip() or not password:
+            return False, "Please enter User ID and password", None
+
+        try:
+            user_id = int(user_id)
+        except (ValueError, TypeError):
+            return False, "Invalid User ID", None
+
+        # Load database
         df = load_customers()
 
+        # Search by User ID (NOT Customer ID)
+        matching_users = df[
+            df["user_id"].astype("string").str.strip()
+            == str(user_id)
+        ].reset_index(drop=True)
 
-        customer = get_customer_by_username(
-            df,
-            username
-        )
+        # Check whether user exists
+        if matching_users.empty:
+            return False, "User ID not found", None
 
-        if customer.empty:
-            return False, "Username not found"
+        # Check duplicate User IDs
+        if len(matching_users) > 1:
+            return False, "Duplicate User ID detected", None
 
-        if len(customer) > 1:
-            return False, "Duplicate username found"
+        # Get stored password
+        stored_password = matching_users.iloc[0]["password"]
 
-        stored_password = customer.iloc[0]["password"]
+        # Verify password
+        if not self.verify_password(password, stored_password):
+            return False, "Incorrect password", None
 
-        if self.verify_password(password, stored_password):
-            return True, "Login successful"
+        # Return customer information after successful login
+        customer_data = matching_users.iloc[0].to_dict()
 
-        return False, "Incorrect password"
+        return True, "Login successful", customer_data
