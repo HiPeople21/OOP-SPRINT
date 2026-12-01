@@ -38,9 +38,12 @@ def save_table(df: pd.DataFrame, table_name: str, path: Path | str = DB_PATH) ->
     return True
 
 
-def match_id(df: pd.DataFrame, id_col: str, record_id: int) -> pd.Series:
-    """Return a boolean mask matching record_id whether stored as int or str."""
-    return df[id_col].isin([record_id, str(record_id)])
+def match_id(df: pd.DataFrame, id_col: str, record_id: int | str) -> pd.Series:
+    """Return a boolean mask matching record_id across int and str representations."""
+    candidates: list[int | str] = [record_id, str(record_id)]
+    if isinstance(record_id, str) and record_id.isdigit():
+        candidates.append(int(record_id))
+    return df[id_col].isin(candidates)
 
 
 def next_id(df: pd.DataFrame, id_col: str) -> int:
@@ -65,3 +68,53 @@ def assign_row_values(df: pd.DataFrame, mask: pd.Series, updates: dict[str, obje
             result[col] = result[col].astype(object)
             result.loc[mask, col] = val
     return result
+
+
+def append_row(df: pd.DataFrame, columns: list[str], row: list[object]) -> pd.DataFrame:
+    """Return a DataFrame with one row appended, avoiding empty-concat dtype issues."""
+    new_row = pd.DataFrame(data=[row], columns=columns)
+    if df.empty:
+        return new_row
+    return pd.concat([df, new_row], ignore_index=True)
+
+
+def filter_rows(df: pd.DataFrame, **criteria: object) -> pd.DataFrame:
+    """Filter rows by non-None column values, matching ID columns across int/str."""
+    result = df
+    for col, val in criteria.items():
+        if val is None:
+            continue
+        if col.endswith("_id"):
+            result = result[match_id(result, col, val)]  # type: ignore[arg-type]
+        else:
+            result = result[result[col] == val]
+    return result.reset_index(drop=True)
+
+
+def update_row_by_id(
+    df: pd.DataFrame,
+    id_col: str,
+    record_id: int | str,
+    updates: dict[str, object],
+) -> tuple[pd.DataFrame, bool]:
+    """Update non-None fields for rows matching record_id and return (df, found)."""
+    mask = match_id(df, id_col, record_id)
+    if not bool(mask.any()):
+        return df.copy(), False
+    clean_updates = {col: val for col, val in updates.items() if val is not None}
+    if not clean_updates:
+        return df.copy(), True
+    return assign_row_values(df, mask, clean_updates), True
+
+
+def delete_row_by_id(
+    df: pd.DataFrame,
+    id_col: str,
+    record_id: int | str,
+) -> tuple[pd.DataFrame, bool]:
+    """Remove rows matching record_id and return (df, deleted)."""
+    mask = match_id(df, id_col, record_id)
+    deleted = bool(mask.any())
+    if not deleted:
+        return df.copy(), False
+    return df[~mask].reset_index(drop=True), True
