@@ -425,17 +425,3 @@ class CustomerView(DashboardView):
             ('transactions', 'My Transactions', self.transaction_page())])
 
 
-# Standalone UI testing only. Role arguments bypass authentication for UI testing.
-# Production startup must use the Controller, not this test entry point.
-if __name__ == '__main__':
-    app = QApplication(sys.argv)
-    role = sys.argv[1].lower() if len(sys.argv) > 1 else 'register'
-    views = {'register': MainView, 'login': MainView, 'admin': AdminView,
-             'director': CityDirectorView, 'manager': ManagerView, 'customer': CustomerView}
-    if role not in views:
-        sys.exit('Choose register, login, admin, director, manager or customer.')
-    view = views[role]()
-    if role == 'login':
-        view.show_login_page()
-    view.show()
-    sys.exit(app.exec())
