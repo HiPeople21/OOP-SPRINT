@@ -1,4 +1,5 @@
 from pathlib import Path
+from sqlite3 import OperationalError
 
 import pandas as pd
 
@@ -24,7 +25,7 @@ from .utils import (
 
 CARDS_TABLE = "cards"
 CARD_ID_COL = "card_id"
-CARDS_COLUMNS = ["card_id", "customer_id", "card_type"]
+CARDS_COLUMNS = ["card_id", "customer_id", "card_type", "balance"]
 
 INVOICES_TABLE = "invoices"
 INVOICE_ID_COL = "transaction_id"
@@ -70,7 +71,13 @@ class DataManager:
     def load(self) -> None:
         """Load all model tables from SQLite into in-memory DataFrames."""
         self.customers = load_customers(path=self.db_path)
-        self.cards = load_table(CARDS_TABLE, CARDS_COLUMNS, path=self.db_path)
+        try:
+            self.cards = load_table(CARDS_TABLE, CARDS_COLUMNS, path=self.db_path)
+        except OperationalError:
+            self.cards = load_table(CARDS_TABLE, CARDS_COLUMNS[:3], path=self.db_path)
+        if "balance" not in self.cards.columns:
+            self.cards["balance"] = 0.0
+        self.cards = self.cards[CARDS_COLUMNS]
         self.invoices = load_table(INVOICES_TABLE, INVOICES_COLUMNS, path=self.db_path)
         self.users = load_table(USERS_TABLE, USERS_COLUMNS, path=self.db_path)
 
@@ -194,10 +201,15 @@ class DataManager:
         customer_id: int | str,
         card_type: str,
         card_id: int | str | None = None,
+        balance: float = 0.0,
     ) -> pd.Series:
         """Add a card row and return the created row."""
         resolved_id = _resolve_new_id(self.cards, CARD_ID_COL, card_id, "Card")
-        self.cards = append_row(self.cards, CARDS_COLUMNS, [resolved_id, customer_id, card_type])
+        self.cards = append_row(
+            self.cards,
+            CARDS_COLUMNS,
+            [resolved_id, customer_id, card_type, float(round(balance, 2))],
+        )
         self._maybe_save()
         return self.cards.iloc[-1]
 

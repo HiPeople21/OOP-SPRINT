@@ -3,9 +3,7 @@ import hashlib
 import secrets
 import hmac
 
-from models.customer import Customer
-
-from models.customers import (
+from models.customer import (
     load_customers,
     save_customers,
     add_customer
@@ -81,27 +79,16 @@ class LoginController:
         user_id = self.generate_user_id(df)
         if df["user_id"].astype("string").eq(str(user_id)).any():
             return False, "User ID already exists", None
-        customer = Customer(
-            name=name.strip(),
-            surname=surname.strip(),
-            password=password,
-            user_id=user_id,
-            city=city,
-            email=email,
-            phone=phone
-        )
-        hashed_password = self.hash_password(
-            customer.password
-        )
+        hashed_password = self.hash_password(password)
         updated_df = add_customer(
             df,
-            name=customer.name,
-            surname=customer.surname,
-            city=customer.city,
-            email=customer.email,
-            phone=customer.phone,
+            name=name.strip(),
+            surname=surname.strip(),
+            city=city,
+            email=email,
+            phone=phone,
             password=hashed_password,
-            user_id=customer.user_id
+            user_id=user_id
         )
         save_customers(updated_df) # database saved
 

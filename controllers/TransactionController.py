@@ -13,7 +13,7 @@ from models.invoice import (
     delete_invoice
 )
 
-from models.card import (
+from models.cards import (
     get_card,
     get_all_cards
 )
