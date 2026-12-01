@@ -29,14 +29,6 @@ class MainView(QWidget):
                 "key": self.key_input.text()
             }
     
-        # Display error message requested by Controller
-        def show_error(self, message):
-            QMessageBox.warning(self, "Error", message)
-    
-        # Display success message requested by Controller
-        def show_success(self, message):
-            QMessageBox.information(self, "Success", message)
-    
         # Change password visibility
         def toggle_password_visibility(self, checked):
             mode = (
@@ -131,6 +123,13 @@ class MainView(QWidget):
         main_layout.addWidget(self.login_btn)
 
         self.setLayout(main_layout)
+    # Display error message requested by Controller
+    def show_error(self, message):
+            QMessageBox.warning(self, "Error", message)
+    
+    # Display success message requested by Controller
+    def show_success(self, message):
+            QMessageBox.information(self, "Success", message)
 
     def login_screen(self):
 
