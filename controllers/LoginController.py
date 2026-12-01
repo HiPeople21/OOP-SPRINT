@@ -1,26 +1,42 @@
 import save_customers from models.customer
 
-class roles():
-    def __init__(self, customer_id, password):
+class Customer:
+
+    def __init__(
+        self,
+        customer_id,
+        user_id=None,
+        name="",
+        surname="",
+        city="",
+        email="",
+        phone="",
+        password=""
+    ):
         self.customer_id = customer_id
+        self.user_id = user_id
+        self.name = name
+        self.surname = surname
+        self.city = city
+        self.email = email
+        self.phone = phone
         self.password = password
 
-    def getUserName(self):
-        return self.customer_id
-   
-    def getPassword(self):
-        return self.password
-    # setters
+    @property
+    def username(self):
+        return self.name
 
-    def setUserName(self, customer_id):
-        self.customer_id = customer_id
-        # store data to database
-        save_customers(self)
-    def setPassword(self, password):
-        self.password = password
-        # store data to database
-        save_customers(self)  
-    
+    @username.setter
+    def username(self, value):
+        self.name = value
+
+    @property
+    def password(self):
+        return self._password
+
+    @password.setter
+    def password(self, value):
+        self._password = value
     
 ThisCustmer = roles("Dylan", "Zyd12321")
 print(roles.getUserName(ThisCustmer))
