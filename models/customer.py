@@ -4,11 +4,13 @@ import pandas as pd
 
 from .utils import (
     DB_PATH,
-    assign_row_values,
+    append_row,
+    delete_row_by_id,
     load_table,
     match_id,
     next_id,
     save_table,
+    update_row_by_id,
 )
 
 TABLE_NAME = "customers"
@@ -48,13 +50,11 @@ def add_customer(
     elif bool(match_id(df, ID_COL, customer_id).any()):
         raise ValueError(f"Customer with id {customer_id} already exists.")
 
-    new_row = pd.DataFrame(
-        data=[[customer_id, user_id, name, surname, city, email, phone, password]],
-        columns=COLUMNS,
+    return append_row(
+        df,
+        COLUMNS,
+        [customer_id, user_id, name, surname, city, email, phone, password],
     )
-    if df.empty:
-        return new_row
-    return pd.concat([df, new_row], ignore_index=True)
 
 
 def update_customer_by_id(
@@ -69,13 +69,11 @@ def update_customer_by_id(
     user_id: int | None = None,
 ) -> pd.DataFrame:
     """Return a copy of df with non-None fields updated for customer_id."""
-    mask = match_id(df, ID_COL, customer_id)
-    if not bool(mask.any()):
-        return df.copy()
-
-    updates = {
-        col: val
-        for col, val in {
+    updated_df, _ = update_row_by_id(
+        df,
+        ID_COL,
+        customer_id,
+        {
             "user_id": user_id,
             "name": name,
             "surname": surname,
@@ -83,18 +81,15 @@ def update_customer_by_id(
             "email": email,
             "phone": phone,
             "password": password,
-        }.items()
-        if val is not None
-    }
-    if not updates:
-        return df.copy()
-
-    return assign_row_values(df, mask, updates)
+        },
+    )
+    return updated_df
 
 
 def delete_customer(df: pd.DataFrame, customer_id: int) -> pd.DataFrame:
     """Return a copy of df with rows matching customer_id removed."""
-    return df[~match_id(df, ID_COL, customer_id)].reset_index(drop=True)
+    remaining_df, _ = delete_row_by_id(df, ID_COL, customer_id)
+    return remaining_df
 
 
 if __name__ == "__main__":
