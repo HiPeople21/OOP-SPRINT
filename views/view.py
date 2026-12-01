@@ -20,6 +20,38 @@ class MainView(QWidget):
         self.create_account_ui()
 
     def create_account_ui(self):
+        # Return user inputs to Controller
+        def get_inputs(self):
+            return {
+                "name": self.name_input.text(),
+                "password": self.password_input.text(),
+                "confirm": self.confirm_input.text(),
+                "key": self.key_input.text()
+            }
+    
+        # Display error message requested by Controller
+        def show_error(self, message):
+            QMessageBox.warning(self, "Error", message)
+    
+        # Display success message requested by Controller
+        def show_success(self, message):
+            QMessageBox.information(self, "Success", message)
+    
+        # Change password visibility
+        def toggle_password_visibility(self, checked):
+            mode = (
+                QLineEdit.EchoMode.Normal if checked
+                else QLineEdit.EchoMode.Password
+            )
+            self.password_input.setEchoMode(mode)
+            self.confirm_input.setEchoMode(mode)
+    
+        # Clear displayed input fields
+        def clear_inputs(self):
+            self.name_input.clear()
+            self.password_input.clear()
+            self.confirm_input.clear()
+            self.key_input.clear()
         # Window configuration
         self.setWindowTitle("Create Account")
         self.setFixedSize(450, 300)
@@ -52,7 +84,7 @@ class MainView(QWidget):
         # Show Passwords Checkbox
         self.show_password_check = QCheckBox("Show Passwords")
         self.show_password_check.toggled.connect(
-            self.toggle_password_visibility
+            toggle_password_visibility()
         )
         password_layout.addWidget(self.show_password_check)
 
@@ -100,38 +132,81 @@ class MainView(QWidget):
 
         self.setLayout(main_layout)
 
-    # Return user inputs to Controller
-    def get_inputs(self):
-        return {
-            "name": self.name_input.text(),
-            "password": self.password_input.text(),
-            "confirm": self.confirm_input.text(),
-            "key": self.key_input.text()
-        }
+    def login_screen(self):
 
-    # Display error message requested by Controller
-    def show_error(self, message):
-        QMessageBox.warning(self, "Error", message)
+        def toggle_password_visibility(self):
+            if self.password_visibile:
+                self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
+                self.password_visible_button.setText("view password")
+                self.password_visibile = False
+            else:
+                self.password_input.setEchoMode(QLineEdit.EchoMode.Normal)
+                self.password_visible_button.setText("hide password")
+                self.password_visibile = True
 
-    # Display success message requested by Controller
-    def show_success(self, message):
-        QMessageBox.information(self, "Success", message)
+        def enter_button_clicked(self):
+            name = self.name_input.text()
+            password = self.password_input.text()
 
-    # Change password visibility
-    def toggle_password_visibility(self, checked):
-        mode = (
-            QLineEdit.EchoMode.Normal if checked
-            else QLineEdit.EchoMode.Password
-        )
-        self.password_input.setEchoMode(mode)
-        self.confirm_input.setEchoMode(mode)
+            if name and password:
+                self.entered = True
+                print(f"Name: {name}, Password: {password}")
+            else:
+                print("Please enter both name and password.")
 
-    # Clear displayed input fields
-    def clear_inputs(self):
-        self.name_input.clear()
-        self.password_input.clear()
-        self.confirm_input.clear()
-        self.key_input.clear()
+            self.setWindowTitle("Log-in or Sign-up")
+
+        
+
+        self.name_input = QLineEdit()
+
+        self.password_input = QLineEdit()
+        self.name_input.setPlaceholderText("Enter your full name:  ")
+        
+        self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password_input.setPlaceholderText("Enter your password:  ")
+
+        self.password_visible_button = QPushButton("view password")
+        self.password_visible_button.clicked.connect(toggle_password_visibility)
+
+        self.enter_button = QPushButton("Enter")
+        self.enter_button.clicked.connect(enter_button_clicked)
+
+        self.status_input = QCheckBox("Active users only")
+
+        self.filter_button = QPushButton("Filter")
+
+        self.table = QTableWidget()
+
+        self.label = QLabel("")
+
+        # Create layout
+        layout = QVBoxLayout()
+
+        layout.addWidget(QLabel("Full Name"))
+        layout.addWidget(self.name_input)
+
+        password_layout = QHBoxLayout()
+
+        # Password Horizontal Layout
+        password_layout = QHBoxLayout()
+
+        # Password Field
+        self.password_input = QLineEdit()
+        self.password_input.setPlaceholderText("Password")
+        self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
+        password_layout.addWidget(self.password_input)
+
+        # Show Passwords Checkbox
+        self.show_password_check = QCheckBox("Show Passwords")
+        self.show_password_check.toggled.connect(toggle_password_visibility)
+        password_layout.addWidget(self.show_password_check)
+
+        
+        layout.addLayout(password_layout)
+        layout.addWidget(self.enter_button)
+
+        self.setLayout(layout)
 
 
 # Standalone UI testing only
