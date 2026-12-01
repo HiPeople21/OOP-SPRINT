@@ -1,3 +1,4 @@
+import sys
 from PyQt6.QtWidgets import (QApplication,              
     QWidget,
     QLabel,
@@ -20,7 +21,7 @@ class AdminView(QWidget):
         # Create widgets
         self.role_input = QComboBox()
         self.role_input.addItems([
-            "All", "Admin", "User", "Guest"
+            "Admin", "City Director", "Manager", "Customer"
         ])
 
         self.status_input = QCheckBox(
@@ -47,5 +48,11 @@ class AdminView(QWidget):
         self.setLayout(layout)
 
     def display_data(self, df):
+        pass  # Placeholder for method to display data in the table
 
 
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    admin_view = AdminView()
+    admin_view.show()
+    sys.exit(app.exec())
