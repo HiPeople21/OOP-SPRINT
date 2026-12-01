@@ -15,9 +15,6 @@ from models.customers import (
 
 class LoginController:
 
-    # =================================
-    # Password Hashing
-    # =================================
 
     @staticmethod
     def hash_password(password):
@@ -33,9 +30,7 @@ class LoginController:
 
         return salt.hex() + "$" + hashed.hex()
 
-    # =================================
-    # Password Verification
-    # =================================
+
 
     @staticmethod
     def verify_password(password, stored_password):
@@ -59,9 +54,6 @@ class LoginController:
         except (ValueError, TypeError):
             return False
 
-    # =================================
-    # Username Validation
-    # =================================
 
     def validate_username(self, name, surname):
 
@@ -76,9 +68,6 @@ class LoginController:
 
         return existing.empty
 
-    # =================================
-    # Register
-    # =================================
 
     def register(self, name, surname, password):
 
@@ -87,27 +76,17 @@ class LoginController:
 
         if len(password) < 8:
             return False, "Password must contain at least 8 characters"
-
-        # Check username
         if not self.validate_username(name, surname):
             return False, "Username already exists"
-
-        # Create Customer object
         customer = Customer(
             name=name.strip(),
             surname=surname.strip(),
             password=password
         )
-
-        # Hash password
         hashed_password = self.hash_password(
             customer.password
         )
-
-        # Load database
         df = load_customers()
-
-        # Add new customer
         updated_df = add_customer(
             df,
             name=customer.name,
@@ -117,21 +96,15 @@ class LoginController:
             phone="",
             password=hashed_password
         )
-
-        # Save database
         save_customers(updated_df)
 
         return True, "Registration successful"
-
-    # =================================
-    # Login
-    # =================================
 
     def login(self, username, password):
 
         df = load_customers()
 
-        # Find username
+
         customer = get_customer_by_username(
             df,
             username
@@ -143,10 +116,8 @@ class LoginController:
         if len(customer) > 1:
             return False, "Duplicate username found"
 
-        # Get stored password
         stored_password = customer.iloc[0]["password"]
 
-        # Verify password
         if self.verify_password(password, stored_password):
             return True, "Login successful"
 
